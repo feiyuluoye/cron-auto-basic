@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>定时任务管理系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <style>
+      /* 自定义滚动条 */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #f1f1f1;
+        border-radius: 10px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #888;
+        border-radius: 10px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #555;
+      }
+      /* 动画效果 */
+      .fade-in {
+        animation: fadeIn 0.3s ease-in;
+      }
+      @keyframes fadeIn {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+      /* 加载动画 */
+      .spinner {
+        border: 3px solid rgba(255, 255, 255, 0.3);
+        border-radius: 50%;
+        border-top: 3px solid white;
+        width: 20px;
+        height: 20px;
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        0% {
+          transform: rotate(0deg);
+        }
+        100% {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
+  </head>
+  <body class="bg-gray-50">
+    <!-- 导航栏 -->
+    <nav class="bg-white shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between h-16">
+          <div class="flex items-center">
+            <i class="fas fa-clock text-blue-600 text-2xl mr-3"></i>
+            <h1 class="text-xl font-semibold text-gray-900">
+              定时任务管理系统
+            </h1>
+          </div>
+          <div class="flex items-center space-x-4">
+            <button
+              id="refreshBtn"
+              class="text-gray-500 hover:text-gray-700 transition-colors"
+            >
+              <i class="fas fa-sync-alt"></i> 刷新
+            </button>
+            <button
+              id="settingsBtn"
+              class="text-gray-500 hover:text-gray-700 transition-colors"
+            >
+              <i class="fas fa-cog"></i> 设置
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- 主要内容区域 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <!-- 统计卡片 -->
+      <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+        <div class="bg-white rounded-lg shadow p-6">
+          <div class="flex items-center">
+            <div class="p-3 rounded-full bg-blue-100 text-blue-600 mr-4">
+              <i class="fas fa-tasks text-xl"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-gray-500">总任务数</p>
+              <p id="totalJobs" class="text-2xl font-semibold text-gray-900">
+                0
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-6">
+          <div class="flex items-center">
+            <div class="p-3 rounded-full bg-green-100 text-green-600 mr-4">
+              <i class="fas fa-play-circle text-xl"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-gray-500">运行中</p>
+              <p id="activeJobs" class="text-2xl font-semibold text-gray-900">
+                0
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-6">
+          <div class="flex items-center">
+            <div class="p-3 rounded-full bg-yellow-100 text-yellow-600 mr-4">
+              <i class="fas fa-check-circle text-xl"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-gray-500">成功执行</p>
+              <p id="successJobs" class="text-2xl font-semibold text-gray-900">
+                0
+              </p>
+            </div>
+          </div>
+        </div>
+        <div class="bg-white rounded-lg shadow p-6">
+          <div class="flex items-center">
+            <div class="p-3 rounded-full bg-red-100 text-red-600 mr-4">
+              <i class="fas fa-exclamation-circle text-xl"></i>
+            </div>
+            <div>
+              <p class="text-sm font-medium text-gray-500">执行失败</p>
+              <p id="failedJobs" class="text-2xl font-semibold text-gray-900">
+                0
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 选项卡导航 -->
+      <div class="bg-white shadow rounded-lg mb-8">
+        <div class="border-b border-gray-200">
+          <nav class="flex -mb-px">
+            <button
+              class="tab-btn py-4 px-6 text-sm font-medium border-b-2 border-blue-500 text-blue-600 focus:outline-none"
+              data-tab="jobs"
+            >
+              <i class="fas fa-list mr-2"></i>任务列表
+            </button>
+            <button
+              class="tab-btn py-4 px-6 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:outline-none"
+              data-tab="logs"
+            >
+              <i class="fas fa-history mr-2"></i>执行日志
+            </button>
+            <button
+              class="tab-btn py-4 px-6 text-sm font-medium border-b-2 border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300 focus:outline-none"
+              data-tab="stats"
+            >
+              <i class="fas fa-chart-bar mr-2"></i>统计分析
+            </button>
+          </nav>
+        </div>
+
+        <!-- 选项卡内容 -->
+        <div class="p-6">
+          <!-- 任务列表选项卡 -->
+          <div id="jobs-tab" class="tab-content">
+            <div class="flex justify-between items-center mb-6">
+              <h2 class="text-lg font-medium text-gray-900">任务列表</h2>
+              <button
+                id="addJobBtn"
+                class="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-colors"
+              >
+                <i class="fas fa-plus mr-2"></i>新增任务
+              </button>
+            </div>
+            <div
+              class="overflow-hidden shadow ring-1 ring-black ring-opacity-5 md:rounded-lg"
+            >
+              <table class="min-w-full divide-y divide-gray-300">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      ID
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      名称
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      Cron表达式
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      状态
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      最后更新
+                    </th>
+                    <th
+                      class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      操作
+                    </th>
+                  </tr>
+                </thead>
+                <tbody
+                  id="jobsTableBody"
+                  class="bg-white divide-y divide-gray-200"
+                >
+                  <!-- 任务数据将通过JavaScript动态填充 -->
+                </tbody>
+              </table>
+              <div id="jobsLoading" class="hidden p-4 text-center">
+                <div class="inline-flex items-center">
+                  <div class="spinner mr-2"></div>
+                  <span>加载中...</span>
+                </div>
+              </div>
+              <div id="jobsEmpty" class="hidden p-4 text-center text-gray-500">
+                <i class="fas fa-inbox text-4xl mb-2"></i>
+                <p>暂无任务数据</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 执行日志选项卡 -->
+          <div id="logs-tab" class="tab-content hidden">
+            <div class="flex justify-between items-center mb-6">
+              <h2 class="text-lg font-medium text-gray-900">执行日志</h2>
+              <div class="flex items-center space-x-2">
+                <label for="logLimit" class="text-sm text-gray-700"
+                  >显示条数:</label
+                >
+                <select
+                  id="logLimit"
+                  class="border border-gray-300 rounded-md px-3 py-1 text-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                >
+                  <option value="20">20</option>
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                </select>
+                <button
+                  id="refreshLogsBtn"
+                  class="px-3 py-1 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors"
+                >
+                  <i class="fas fa-sync-alt"></i>
+                </button>
+              </div>
+            </div>
+            <div
+              class="overflow-hidden shadow ring-1 ring-black ring-opacity-5 md:rounded-lg"
+            >
+              <table class="min-w-full divide-y divide-gray-300">
+                <thead class="bg-gray-50">
+                  <tr>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      任务ID
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      开始时间
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      耗时
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      状态
+                    </th>
+                    <th
+                      class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                    >
+                      输出
+                    </th>
+                  </tr>
+                </thead>
+                <tbody
+                  id="logsTableBody"
+                  class="bg-white divide-y divide-gray-200"
+                >
+                  <!-- 日志数据将通过JavaScript动态填充 -->
+                </tbody>
+              </table>
+              <div id="logsLoading" class="hidden p-4 text-center">
+                <div class="inline-flex items-center">
+                  <div class="spinner mr-2"></div>
+                  <span>加载中...</span>
+                </div>
+              </div>
+              <div id="logsEmpty" class="hidden p-4 text-center text-gray-500">
+                <i class="fas fa-inbox text-4xl mb-2"></i>
+                <p>暂无日志数据</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 统计分析选项卡 -->
+          <div id="stats-tab" class="tab-content hidden">
+            <h2 class="text-lg font-medium text-gray-900 mb-6">统计分析</h2>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <div class="bg-gray-50 p-6 rounded-lg">
+                <h3 class="text-md font-medium text-gray-900 mb-4">
+                  任务执行状态分布
+                </h3>
+                <div
+                  id="executionChart"
+                  class="h-64 flex items-center justify-center"
+                >
+                  <p class="text-gray-500">图表加载中...</p>
+                </div>
+              </div>
+              <div class="bg-gray-50 p-6 rounded-lg">
+                <h3 class="text-md font-medium text-gray-900 mb-4">
+                  最近执行记录
+                </h3>
+                <div id="recentExecutions" class="space-y-2">
+                  <!-- 最近执行记录将通过JavaScript动态填充 -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- 任务表单模态框 -->
+    <div
+      id="jobModal"
+      class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50"
+    >
+      <div
+        class="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white"
+      >
+        <div class="mt-3">
+          <h3
+            id="modalTitle"
+            class="text-lg leading-6 font-medium text-gray-900 mb-4"
+          >
+            新增任务
+          </h3>
+          <form id="jobForm" class="space-y-4">
+            <input type="hidden" id="jobId" />
+            <div>
+              <label
+                for="jobName"
+                class="block text-sm font-medium text-gray-700"
+                >任务名称</label
+              >
+              <input
+                type="text"
+                id="jobName"
+                required
+                class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+              />
+            </div>
+            <div>
+              <label
+                for="jobCronExpr"
+                class="block text-sm font-medium text-gray-700"
+                >Cron表达式</label
+              >
+              <input
+                type="text"
+                id="jobCronExpr"
+                required
+                placeholder="*/5 * * * * *"
+                class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+              />
+              <p class="mt-1 text-xs text-gray-500">
+                格式: 秒 分 时 日 月 星期
+              </p>
+            </div>
+            <div>
+              <label
+                for="jobTaskData"
+                class="block text-sm font-medium text-gray-700"
+                >任务数据 (JSON)</label
+              >
+              <textarea
+                id="jobTaskData"
+                rows="3"
+                class="mt-1 block w-full border border-gray-300 rounded-md px-3 py-2 focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+              ></textarea>
+            </div>
+            <div class="flex items-center">
+              <input
+                type="checkbox"
+                id="jobStatus"
+                checked
+                class="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+              />
+              <label for="jobStatus" class="ml-2 block text-sm text-gray-900"
+                >启用任务</label
+              >
+            </div>
+            <div class="flex justify-end space-x-2 pt-4">
+              <button
+                type="button"
+                id="cancelBtn"
+                class="px-4 py-2 bg-white border border-gray-300 rounded-md text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                class="px-4 py-2 bg-blue-600 border border-transparent rounded-md text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+              >
+                保存
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- 任务详情模态框 -->
+    <div
+      id="jobDetailModal"
+      class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50"
+    >
+      <div
+        class="relative top-10 mx-auto p-5 border w-11/12 max-w-4xl shadow-lg rounded-md bg-white"
+      >
+        <div class="mt-3">
+          <div class="flex justify-between items-center mb-4">
+            <h3 class="text-lg leading-6 font-medium text-gray-900">
+              任务详情
+            </h3>
+            <button
+              id="closeDetailBtn"
+              class="text-gray-400 hover:text-gray-500"
+            >
+              <i class="fas fa-times"></i>
+            </button>
+          </div>
+          <div id="jobDetailContent">
+            <!-- 任务详情将通过JavaScript动态填充 -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 通知提示 -->
+    <div
+      id="notification"
+      class="hidden fixed bottom-4 right-4 bg-white rounded-lg shadow-lg p-4 max-w-sm z-50 fade-in"
+    >
+      <div class="flex">
+        <div id="notificationIcon" class="flex-shrink-0 mr-3"></div>
+        <div>
+          <p id="notificationMessage" class="text-sm text-gray-900"></p>
+        </div>
+      </div>
+    </div>
+
+    <script src="static/js/api.js"></script>
+    <script src="static/js/websocket.js"></script>
+    <script src="static/js/ui.js"></script>
+    <script src="static/js/app.js"></script>
+  </body>
+</html>
