@@ -3,7 +3,8 @@ const App = {
     jobs: [],
     logs: [],
     stats: {},
-    currentTab: 'jobs'
+    currentTab: 'jobs',
+    executionChart: null // 图表实例
 };
 
 // 初始化
@@ -44,7 +45,11 @@ function switchTab(tabName) {
 
     // 加载对应数据
     if (tabName === 'logs') loadLogs();
-    if (tabName === 'stats') renderStats();
+    if (tabName === 'stats') {
+        // 加载日志数据用于最近执行记录
+        if (App.logs.length === 0) loadLogs();
+        renderStats();
+    }
 }
 
 // 初始化按钮
@@ -99,6 +104,11 @@ async function loadStats() {
     try {
         App.stats = await API.stats.get();
         updateStatsUI();
+        
+        // 如果当前在统计选项卡，更新图表
+        if (App.currentTab === 'stats') {
+            renderExecutionChart();
+        }
     } catch (error) {
         console.error('Failed to load stats:', error);
         UI.showNotification('加载统计数据失败', 'error');
@@ -146,12 +156,13 @@ function renderJobs() {
             <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${escapeHtml(job.name)}</td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 font-mono">${escapeHtml(job.cron_expr)}</td>
             <td class="px-6 py-4 whitespace-nowrap">
-                <div class="form-check form-switch">
-                    <input class="form-check-input" type="checkbox" 
+                <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" 
+                        class="sr-only peer"
                         ${job.status === 1 ? 'checked' : ''} 
-                        onchange="toggleJobStatus(${job.id}, this.checked)"
-                        style="cursor: pointer;">
-                </div>
+                        onchange="toggleJobStatus(${job.id}, this.checked)">
+                    <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                </label>
             </td>
             <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${UI.formatDateTime(job.updated_at)}</td>
             <td class="px-6 py-4 whitespace-nowrap text-right text-sm">
@@ -312,16 +323,93 @@ function renderLogs() {
 
 // 渲染统计
 function renderStats() {
+    // 渲染最近执行记录
     const container = document.getElementById('recentExecutions');
-    if (!container) return;
+    if (container) {
+        container.innerHTML = (App.logs.slice(0, 10) || []).map(log => `
+            <div class="p-2 bg-white rounded flex justify-between items-center">
+                <span class="text-sm">任务 #${log.job_id}</span>
+                ${UI.getStatusBadge(log.status)}
+                <span class="text-xs text-gray-400">${UI.formatDateTime(log.started_at)}</span>
+            </div>
+        `).join('') || '<p class="text-gray-400">暂无执行记录</p>';
+    }
+    
+    // 渲染执行状态分布图表
+    renderExecutionChart();
+}
 
-    container.innerHTML = (App.logs.slice(0, 10) || []).map(log => `
-        <div class="p-2 bg-white rounded flex justify-between items-center">
-            <span class="text-sm">任务 #${log.job_id}</span>
-            ${UI.getStatusBadge(log.status)}
-            <span class="text-xs text-gray-400">${UI.formatDateTime(log.started_at)}</span>
-        </div>
-    `).join('') || '<p class="text-gray-400">暂无执行记录</p>';
+// 渲染执行状态分布图表
+function renderExecutionChart() {
+    const canvas = document.getElementById('executionChart');
+    if (!canvas) return;
+
+    // 准备图表数据
+    const stats = App.stats.recent_execution || {};
+    const data = {
+        labels: ['成功', '失败', '其他'],
+        datasets: [{
+            label: '执行次数',
+            data: [
+                stats.success || 0,
+                stats.failed || 0,
+                Math.max(0, (stats.total || 0) - (stats.success || 0) - (stats.failed || 0))
+            ],
+            backgroundColor: [
+                'rgba(34, 197, 94, 0.8)',   // green-500
+                'rgba(239, 68, 68, 0.8)',   // red-500
+                'rgba(156, 163, 175, 0.8)'  // gray-400
+            ],
+            borderColor: [
+                'rgba(34, 197, 94, 1)',
+                'rgba(239, 68, 68, 1)',
+                'rgba(156, 163, 175, 1)'
+            ],
+            borderWidth: 1
+        }]
+    };
+
+    // 销毁旧图表
+    if (App.executionChart) {
+        App.executionChart.destroy();
+    }
+
+    // 创建新的 canvas 元素
+    canvas.innerHTML = '<canvas id="executionChartCanvas"></canvas>';
+    const ctx = document.getElementById('executionChartCanvas').getContext('2d');
+
+    // 创建图表
+    App.executionChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: data,
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: {
+                        padding: 20,
+                        usePointStyle: true,
+                        font: {
+                            size: 13
+                        }
+                    }
+                },
+                tooltip: {
+                    callbacks: {
+                        label: function(context) {
+                            const label = context.label || '';
+                            const value = context.parsed || 0;
+                            const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                            const percentage = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
+                            return `${label}: ${value} (${percentage}%)`;
+                        }
+                    }
+                }
+            }
+        }
+    });
 }
 
 // HTML转义
